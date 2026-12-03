@@ -28,6 +28,7 @@ class LLMResponse:
     tool_calls: list[ToolCall] = field(default_factory=list)
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    queued_ms: float = 0.0  # time spent waiting for the rate limiter before the call
 
     @property
     def total_tokens(self) -> int:
@@ -124,7 +125,9 @@ class GroqChat:
 
     async def chat(self, messages: list[dict], tools: list[dict] | None = None) -> LLMResponse:
         estimate = len(json.dumps(messages)) // 4 + 800
+        t0 = time.monotonic()
         reservation = await self.limiter.acquire(estimate)
+        queued_ms = (time.monotonic() - t0) * 1000
         kwargs = {"tools": tools, "tool_choice": "auto"} if tools else {}
         try:
             r = await self.client.chat.completions.create(
@@ -134,6 +137,7 @@ class GroqChat:
             if (recovered := recover_tool_parse_error(e)) is None:
                 raise
             self.limiter.settle(reservation, estimate)  # usage unknown: keep the estimate
+            recovered.queued_ms = queued_ms
             return recovered
         m = r.choices[0].message
         resp = LLMResponse(
@@ -144,6 +148,7 @@ class GroqChat:
             ],
             prompt_tokens=r.usage.prompt_tokens if r.usage else 0,
             completion_tokens=r.usage.completion_tokens if r.usage else 0,
+            queued_ms=queued_ms,
         )
         self.limiter.settle(reservation, resp.total_tokens)
         return resp

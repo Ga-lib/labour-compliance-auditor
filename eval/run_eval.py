@@ -118,6 +118,8 @@ async def run(judge: bool) -> dict:
             "max_worker_concurrency": max(t["worker_max_concurrency"] for t in traces),
             "llm_latency_ms_p50": max(t["llm_latency_ms_p50"] or 0 for t in traces),
             "llm_latency_ms_p95": max(t["llm_latency_ms_p95"] or 0 for t in traces),
+            "model_latency_ms_p95": max(t["model_latency_ms_p95"] or 0 for t in traces),
+            "rate_limit_wait_s_total": sum(t["rate_limit_wait_s_total"] for t in traces),
             "pii_leaked_to_llm": sum(p["pii_leaked_to_llm"] for p in per_policy.values()),
         },
         "per_policy": per_policy,

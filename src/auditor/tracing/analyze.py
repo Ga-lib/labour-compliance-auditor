@@ -48,6 +48,8 @@ def trace_metrics(spans: list[dict]) -> dict:
             per_worker[a][t["attributes"]["tool.name"]] += 1
     searches = [c["search_act"] + c["get_section"] for c in per_worker.values()]
     llm_ms = [s["duration_ms"] for s in llm if s["duration_ms"] is not None]
+    wait_ms = [s["attributes"].get("llm.rate_limit_wait_ms", 0) for s in llm]
+    model_ms = [d - w for d, w in zip(llm_ms, wait_ms, strict=False)]
     tool_status = Counter(t["attributes"].get("tool.status") for t in tools)
     return {
         "workers": len(workers),
@@ -55,6 +57,9 @@ def trace_metrics(spans: list[dict]) -> dict:
         "llm_calls": len(llm),
         "llm_latency_ms_p50": _pct(llm_ms, 0.5),
         "llm_latency_ms_p95": _pct(llm_ms, 0.95),
+        "model_latency_ms_p50": _pct(model_ms, 0.5),
+        "model_latency_ms_p95": _pct(model_ms, 0.95),
+        "rate_limit_wait_s_total": round(sum(wait_ms) / 1000, 1),
         "tokens": sum(s["attributes"].get("llm.token_count.total", 0) for s in llm),
         "lookups_per_worker_median": median(searches) if searches else None,
         "workers_with_zero_lookups": sum(1 for n in searches if n == 0),

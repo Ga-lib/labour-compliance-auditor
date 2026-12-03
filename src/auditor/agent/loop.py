@@ -134,6 +134,8 @@ async def _llm_call(llm: ChatLLM, messages: list[dict], schemas: list[dict]) -> 
         span.set_attribute("llm.token_count.prompt", resp.prompt_tokens)
         span.set_attribute("llm.token_count.completion", resp.completion_tokens)
         span.set_attribute("llm.token_count.total", resp.total_tokens)
+        # Span duration = rate-limit wait + model time; keep them separable.
+        span.set_attribute("llm.rate_limit_wait_ms", round(resp.queued_ms, 1))
         span.set_attribute("llm.tool_calls", [c.name for c in resp.tool_calls])
         span.set_attribute("output.value", clip(resp.content or "", 4000))
         if resp.content and resp.content.startswith("[output could not be parsed"):

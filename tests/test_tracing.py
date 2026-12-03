@@ -38,6 +38,7 @@ async def test_span_tree(spans):
 
     llm = [s for s in sp if s["name"] == "llm"]
     assert all(s["attributes"]["llm.token_count.total"] == 120 for s in llm)
+    assert all(s["attributes"]["llm.rate_limit_wait_ms"] == 0 for s in llm)
     tools = [s for s in sp if s["name"] == "tool search_act"]
     assert tools[0]["attributes"]["tool.status"] == "ok" and "§108" in tools[0]["attributes"][
         "output.value"]  # fmt: skip
@@ -51,6 +52,7 @@ async def test_rejected_submission_is_visible_in_trace(spans):
     assert m["tool_status"]["rejected"] == 1
     assert m["workers"] == 2 and m["worker_stops"] == {"completed": 2}
     assert m["lookups_per_worker_median"] == 1 and m["workers_with_zero_lookups"] == 0
+    assert m["rate_limit_wait_s_total"] == 0 and m["model_latency_ms_p50"] is not None
 
 
 async def test_pii_check_on_llm_traffic(spans):
