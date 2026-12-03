@@ -32,6 +32,9 @@ class Tool:
     args_model: type[BaseModel]
     fn: Callable[[Any], str | Awaitable[str]] | None = None
     terminal: bool = False
+    # Terminal tools only: semantic check of the output against the run so far (e.g.
+    # "are the citations grounded?"). Returns an error message for the model, or None.
+    check: Callable[[Any, list[dict]], str | None] | None = None
 
     def schema(self) -> dict:
         return {
@@ -49,5 +52,10 @@ class Tool:
         return await out if inspect.isawaitable(out) else out
 
 
-def terminal_tool(name: str, description: str, model: type[BaseModel]) -> Tool:
-    return Tool(name, description, model, None, terminal=True)
+def terminal_tool(
+    name: str,
+    description: str,
+    model: type[BaseModel],
+    check: Callable[[Any, list[dict]], str | None] | None = None,
+) -> Tool:
+    return Tool(name, description, model, None, terminal=True, check=check)

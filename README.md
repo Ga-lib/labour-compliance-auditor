@@ -17,10 +17,11 @@ A long-horizon agent that audits a company's HR policy against the **Bangladesh 
 ```bash
 uv sync --group dev
 cp .env.example .env   # add your free Groq key
-uv run pytest                       # 20 deterministic agent tests, no API key
+uv run pytest                       # 38 deterministic tests, no API key
 
 # needs the Labour Act index from bd-labour-law-rag (see .github/workflows/agent-smoke.yml)
 uv run python -m auditor audit eval/policies/sample_handbook.md --out report.md
+# re-running the same command resumes from runs/audits.sqlite; add --fresh to start over
 ```
 
 ## License

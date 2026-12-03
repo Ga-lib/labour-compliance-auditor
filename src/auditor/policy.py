@@ -15,6 +15,18 @@ HEADING = re.compile(r"^#{1,6}\s+(.*)$")
 NUMBERED = re.compile(r"^(?:\d+(?:\.\d+)*[.)]|[-*])\s+")
 
 
+def policy_scope(text: str) -> str | None:
+    """The document title (first top-level heading), e.g. '... Handbook (Factory Staff)'.
+
+    Workers need it: whether 1 weekly holiday is enough depends on whether the policy
+    covers a factory or a shop, and that fact lives in the title, not in the clause.
+    """
+    for line in text.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return None
+
+
 def split_clauses(text: str) -> list[Clause]:
     """One clause per paragraph or list item; the latest heading travels with it."""
     clauses: list[Clause] = []
@@ -32,7 +44,7 @@ def split_clauses(text: str) -> list[Clause]:
         stripped = line.strip()
         if m := HEADING.match(stripped):
             flush()
-            heading = m.group(1).strip()
+            heading = None if stripped.startswith("# ") else m.group(1).strip()
         elif not stripped:
             flush()
         elif NUMBERED.match(stripped):  # a new list item starts a new clause

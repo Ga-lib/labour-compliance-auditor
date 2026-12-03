@@ -1,20 +1,21 @@
-"""Orchestrator: plan -> parallel workers -> report.
+"""Orchestrator: screen -> plan -> parallel workers -> guard -> report, with checkpoints.
 
-    policy --split--> clauses --planner agent--> plan
-                                                  |
+    policy --screen (redact PII, flag injection)--> clauses
+        --planner agent--> plan                      [checkpoint: plan]
                +----------------+-----------------+------ ... (<= N at a time)
                v                v                 v
-          worker(C01)      worker(C02)       worker(C05)      each: search_act / get_section
-               |                |                 |                 -> submit_finding
-               +----------------+-----------------+
+          worker(C01)      worker(C02)       worker(C05)    search_act / get_section
+               |                |                 |         -> submit_finding (grounding
+               |                |                 |            check, retried by the model)
+               +----------------+-----------------+         [checkpoint: each finding]
                                 v
-                         AuditReport (deterministic assembly)
+                 enforce citations -> AuditReport
 
-Failure handling is part of the design, not an afterthought:
+Failure handling is part of the design:
 - planner misses a clause  -> it is checked anyway (fail safe toward more checking)
 - planner fails entirely   -> every clause becomes a task with a generic hint
-- a worker stops early     -> its clause is reported "unclear" with the stop reason,
-                              so a partial run still produces an honest report
+- a worker stops early or raises (API error, timeout) -> its clause is reported
+  "unclear" with the reason, is NOT checkpointed, and is retried on resume
 """
 
 from __future__ import annotations
@@ -27,9 +28,12 @@ from dataclasses import dataclass
 from auditor.agent.loop import AgentResult, Budget, run_agent
 from auditor.agent.prompts import PLANNER_SYSTEM, WORKER_SYSTEM, planner_user, worker_user
 from auditor.config import Settings
+from auditor.guardrails.input import screen
+from auditor.guardrails.output import check_finding, enforce
 from auditor.llm import ChatLLM
-from auditor.models import AuditReport, CheckTask, Clause, Finding, Plan
-from auditor.policy import split_clauses
+from auditor.models import AuditReport, CheckTask, Clause, ClauseFlags, Finding, Plan
+from auditor.policy import policy_scope, split_clauses
+from auditor.state.store import RunStore, make_run_id
 from auditor.tools.base import terminal_tool
 from auditor.tools.law import LawSearch, make_law_tools
 
@@ -40,6 +44,7 @@ class Deps:
     worker_llm: ChatLLM
     law: LawSearch
     settings: Settings
+    store: RunStore | None = None
 
 
 def reconcile_plan(plan: Plan | None, clauses: list[Clause]) -> Plan:
@@ -67,63 +72,124 @@ def reconcile_plan(plan: Plan | None, clauses: list[Clause]) -> Plan:
     return Plan(tasks=sorted(tasks, key=lambda t: t.clause_id), skipped=skipped)
 
 
-async def audit(policy_text: str, deps: Deps, policy_name: str = "policy") -> AuditReport:
-    s = deps.settings
+def _unclear(cid: str, why: str) -> Finding:
+    return Finding(clause_id=cid, verdict="unclear", severity="none", cited_sections=[],
+                   explanation=f"Not assessed: {why}.")  # fmt: skip
+
+
+async def audit(
+    policy_text: str, deps: Deps, policy_name: str = "policy", fresh: bool = False
+) -> AuditReport:
+    s, store = deps.settings, deps.store
     started = time.monotonic()
     budget = Budget(s.max_total_tokens, s.max_run_seconds)
-    clauses = split_clauses(policy_text)
+
+    # 0. Input guardrails: redact once, before anything is sent to an LLM.
+    scope = policy_scope(policy_text)
+    raw_clauses = split_clauses(policy_text)
+    screened = {c.clause_id: screen(c.text) for c in raw_clauses}
+    clauses = [c.model_copy(update={"text": screened[c.clause_id].text}) for c in raw_clauses]
     by_id = {c.clause_id: c for c in clauses}
+    scope = screen(scope).text if scope else None
 
-    # 1. Plan
-    planner = await run_agent(
-        name="planner", llm=deps.planner_llm, system=PLANNER_SYSTEM,
-        user=planner_user(clauses), budget=budget, max_steps=3,
-        tools=[terminal_tool("submit_plan", "Submit the audit plan.", Plan)],
-    )  # fmt: skip
-    plan = reconcile_plan(planner.output, clauses)  # type: ignore[arg-type]
+    run_id = make_run_id("\n".join(c.text for c in clauses), s.planner_model, s.worker_model)
+    resumed = False
+    if store:
+        if fresh:
+            store.reset(run_id)
+        resumed = store.start(run_id, policy_name)
+    done = store.load_findings(run_id) if store else {}
 
-    # 2. Workers, at most N concurrently. Each gets its own message history:
-    #    sub-agents share nothing but the budget, so one confused worker cannot
-    #    pollute another's context.
+    # 1. Plan (reused from the checkpoint when resuming)
+    planner: AgentResult | None = None
+    plan = store.load_plan(run_id) if store else None
+    if plan is None:
+        planner = await run_agent(
+            name="planner", llm=deps.planner_llm, system=PLANNER_SYSTEM,
+            user=planner_user(clauses, scope), budget=budget, max_steps=3,
+            tools=[terminal_tool("submit_plan", "Submit the audit plan.", Plan)],
+        )  # fmt: skip
+        plan = reconcile_plan(planner.output, clauses)  # type: ignore[arg-type]
+        if store and planner.output is not None:
+            store.save_plan(run_id, plan)
+
+    # 2. Workers for clauses without a checkpointed finding, at most N concurrently.
     sem = asyncio.Semaphore(s.max_parallel_workers)
     tools = make_law_tools(deps.law) + [
-        terminal_tool("submit_finding", "Submit the finding for this clause.", Finding)
+        terminal_tool(
+            "submit_finding", "Submit the finding for this clause.", Finding, check=check_finding
+        )  # fmt: skip
     ]
+    todo = [t for t in plan.tasks if t.clause_id not in done]
 
-    async def check(task: CheckTask) -> AgentResult:
+    async def check(task: CheckTask) -> AgentResult | BaseException:
         async with sem:
-            return await run_agent(
-                name=f"worker:{task.clause_id}", llm=deps.worker_llm, system=WORKER_SYSTEM,
-                user=worker_user(by_id[task.clause_id], task), tools=tools, budget=budget,
-                max_steps=s.max_steps_per_worker,
-            )  # fmt: skip
+            try:
+                return await run_agent(
+                    name=f"worker:{task.clause_id}", llm=deps.worker_llm, system=WORKER_SYSTEM,
+                    user=worker_user(by_id[task.clause_id], task, scope), tools=tools,
+                    budget=budget, max_steps=s.max_steps_per_worker,
+                )  # fmt: skip
+            except Exception as e:  # isolate failures: one worker cannot sink the run
+                return e
 
-    results = await asyncio.gather(*(check(t) for t in plan.tasks))
+    results = await asyncio.gather(*(check(t) for t in todo))
 
-    # 3. Assemble (deterministic)
-    findings = []
-    for task, r in zip(plan.tasks, results, strict=True):
-        f = r.output
-        if isinstance(f, Finding):
-            findings.append(f.model_copy(update={"clause_id": task.clause_id}))
+    # 3. Output guardrails + checkpoint + assemble
+    flags = {c.clause_id: ClauseFlags(clause_id=c.clause_id,
+                                      injection=screened[c.clause_id].injection_hits,
+                                      redactions=dict(screened[c.clause_id].redactions))
+             for c in clauses}  # fmt: skip
+    findings: dict[str, Finding] = dict(done)
+    stops: Counter = Counter()
+    for task, r in zip(todo, results, strict=True):
+        cid = task.clause_id
+        if isinstance(r, BaseException):
+            stops["error"] += 1
+            findings[cid] = _unclear(cid, f"the agent failed ({type(r).__name__})")
+            continue
+        stops[r.stop_reason] += 1
+        if isinstance(r.output, Finding):
+            f, dropped = enforce(r.output.model_copy(update={"clause_id": cid}), r.messages)
+            flags[cid].dropped_citations = dropped
+            findings[cid] = f
+            if store:
+                store.save_finding(run_id, f, r.tokens, r.steps, r.tool_calls)
         else:
-            findings.append(Finding(
-                clause_id=task.clause_id, verdict="unclear", severity="none", cited_sections=[],
-                explanation=f"Not assessed: the agent stopped early ({r.stop_reason}).",
-            ))  # fmt: skip
+            findings[cid] = _unclear(cid, f"the agent stopped early ({r.stop_reason})")
 
-    all_results = [planner, *results]
+    ordered = [findings[t.clause_id] for t in plan.tasks]
+    complete = len(stops) == 0 or set(stops) == {"completed"}
+    if store:
+        store.finish(run_id, "completed" if complete else "partial")
+
+    worker_results = [r for r in results if isinstance(r, AgentResult)]
+    all_results = ([planner] if planner else []) + worker_results
     stats = {
         "clauses": len(clauses),
         "checked": len(plan.tasks),
         "skipped": len(plan.skipped),
-        "verdicts": dict(Counter(f.verdict for f in findings)),
-        "planner_stop": planner.stop_reason,
-        "worker_stops": dict(Counter(r.stop_reason for r in results)),
+        "resumed": resumed,
+        "from_checkpoint": len(done),
+        "verdicts": dict(Counter(f.verdict for f in ordered)),
+        "planner_stop": planner.stop_reason if planner else "checkpoint",
+        "worker_stops": dict(stops),
         "llm_calls": budget.llm_calls,
         "tokens": budget.tokens_used,
         "tool_calls": dict(Counter(n for r in all_results for n in r.tool_calls)),
+        "rejected_submissions": sum(
+            1
+            for r in worker_results
+            for m in r.messages
+            if m.get("role") == "tool" and m.get("content", "").startswith("Rejected:")
+        ),  # fmt: skip
+        "redactions": dict(sum((Counter(f.redactions) for f in flags.values()), Counter())),
+        "injection_flags": sum(bool(f.injection) for f in flags.values()),
         "seconds": round(time.monotonic() - started, 1),
     }
-    return AuditReport(policy_name=policy_name, clauses=clauses, findings=findings,
-                       skipped=plan.skipped, stats=stats)  # fmt: skip
+    return AuditReport(
+        policy_name=policy_name, run_id=run_id, scope=scope, clauses=clauses, findings=ordered,
+        skipped=plan.skipped,
+        flags=[f for f in flags.values() if f.injection or f.redactions or f.dropped_citations],
+        stats=stats,
+    )  # fmt: skip

@@ -10,6 +10,7 @@ from auditor.agent.orchestrator import Deps, audit
 from auditor.config import get_settings
 from auditor.llm import GroqChat
 from auditor.report import render_markdown
+from auditor.state.store import RunStore
 from auditor.tools.law import RagLawSearch
 
 
@@ -20,6 +21,7 @@ def main() -> None:
     a.add_argument("policy", type=Path)
     a.add_argument("--out", type=Path, help="write the Markdown report here")
     a.add_argument("--json", type=Path, help="write the structured report here")
+    a.add_argument("--fresh", action="store_true", help="ignore checkpoints and start over")
     args = ap.parse_args()
 
     s = get_settings()
@@ -29,8 +31,10 @@ def main() -> None:
         worker_llm=GroqChat(key, s.worker_model, s.reasoning_effort, s.groq_tpm_limit),
         law=RagLawSearch(),
         settings=s,
+        store=RunStore(s.runs_dir / "audits.sqlite"),
     )
-    report = asyncio.run(audit(args.policy.read_text(encoding="utf-8"), deps, args.policy.stem))
+    text = args.policy.read_text(encoding="utf-8")
+    report = asyncio.run(audit(text, deps, args.policy.stem, fresh=args.fresh))
     md = render_markdown(report)
     if args.out:
         args.out.write_text(md, encoding="utf-8")

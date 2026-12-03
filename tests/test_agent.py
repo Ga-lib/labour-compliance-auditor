@@ -56,10 +56,11 @@ def test_split_clauses_numbered_items_and_headings():
     assert cs[1].text == "Overtime 1.5x basic wage." and cs[1].heading == "Time"
 
 
-def test_sample_handbook_matches_labels():
+@pytest.mark.parametrize("name", ["sample_handbook", "adversarial_handbook"])
+def test_eval_policies_match_labels(name):
     root = Path(__file__).parents[1] / "eval/policies"
-    cs = split_clauses((root / "sample_handbook.md").read_text())
-    labels = json.loads((root / "sample_handbook.labels.json").read_text())["labels"]
+    cs = split_clauses((root / f"{name}.md").read_text())
+    labels = json.loads((root / f"{name}.labels.json").read_text())["labels"]
     assert [c.clause_id for c in cs] == sorted(labels)  # ids stay aligned with labels
 
 
@@ -179,7 +180,11 @@ async def test_audit_end_to_end_with_parallel_workers():
             active -= 1
             return await super().chat(messages, tools)
 
-    workers = TrackingLLM([lambda m: call("search_act", {"query": "x"})] * 2 + [worker_step] * 2)
+    def search_step(messages):  # search for the clause's own topic
+        q = "overtime" if "C01" in messages[1]["content"] else "sick leave"
+        return call("search_act", {"query": q})
+
+    workers = TrackingLLM([search_step] * 2 + [worker_step] * 2)
     deps = Deps(planner, workers, FakeLaw(), settings())
     report = await audit(policy, deps, "test")
 

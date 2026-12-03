@@ -65,7 +65,9 @@ class AgentResult:
     tool_calls: list[str] = field(default_factory=list)  # names, in order
 
 
-async def _execute(call: ToolCall, tools: dict[str, Tool]) -> tuple[str, BaseModel | None]:
+async def _execute(
+    call: ToolCall, tools: dict[str, Tool], messages: list[dict]
+) -> tuple[str, BaseModel | None]:
     """Run one tool call. Returns (text for the model, validated output if terminal)."""
     tool = tools.get(call.name)
     if tool is None:
@@ -75,6 +77,8 @@ async def _execute(call: ToolCall, tools: dict[str, Tool]) -> tuple[str, BaseMod
     except (json.JSONDecodeError, ValidationError) as e:
         return f"Error: invalid arguments for {call.name}: {e}. Fix them and call again.", None
     if tool.terminal:
+        if tool.check and (problem := tool.check(args, messages)):
+            return f"Rejected: {problem}", None  # the model can fix it and resubmit
         return "Submitted.", args
     try:
         out = await tool.run(args)
@@ -119,7 +123,7 @@ async def run_agent(
             continue
 
         # Parallel tool calls from one turn run concurrently.
-        outcomes = await asyncio.gather(*(_execute(c, by_name) for c in resp.tool_calls))
+        outcomes = await asyncio.gather(*(_execute(c, by_name, messages) for c in resp.tool_calls))
         done = None
         for c, (text, output) in zip(resp.tool_calls, outcomes, strict=True):
             called.append(c.name)

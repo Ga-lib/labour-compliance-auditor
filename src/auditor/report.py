@@ -20,6 +20,7 @@ def render_markdown(r: AuditReport) -> str:
     out = [
         f"# Compliance audit: {r.policy_name}",
         "",
+        *([f"**Scope:** {r.scope}", ""] if r.scope else []),
         f"Checked **{st['checked']}** of {st['clauses']} clauses against the Bangladesh "
         f"Labour Act, 2006 (as amended up to 2018). **{len(v)} violation(s)** found.",
         "",
@@ -49,11 +50,25 @@ def render_markdown(r: AuditReport) -> str:
                    f"{_secs(f.cited_sections)} | {note} |")  # fmt: skip
     for s in r.skipped:
         out.append(f"| {s.clause_id} | ➖ skipped | — | — | {s.reason} |")
+    if r.flags:
+        out += ["", "## Guardrail flags", "", "| Clause | Flag |", "|---|---|"]
+        for fl in r.flags:
+            if fl.injection:
+                out.append(f"| {fl.clause_id} | ⚠️ possible prompt injection: "
+                           f"`{fl.injection[0]}` |")  # fmt: skip
+            if fl.redactions:
+                red = ", ".join(f"{n} {k.lower()}" for k, n in fl.redactions.items())
+                out.append(f"| {fl.clause_id} | 🔒 redacted before analysis: {red} |")
+            if fl.dropped_citations:
+                out.append(f"| {fl.clause_id} | ✂️ ungrounded citations removed: "
+                           f"{', '.join(fl.dropped_citations)} |")  # fmt: skip
+    resumed = f" · resumed ({st['from_checkpoint']} from checkpoint)" if st.get("resumed") else ""
     out += [
         "",
         "## Run statistics",
         "",
         f"{st['llm_calls']} LLM calls · {st['tokens']:,} tokens · {st['seconds']} s · "
-        f"tool calls {st['tool_calls']} · worker stops {st['worker_stops']}",
+        f"tool calls {st['tool_calls']} · worker stops {st['worker_stops']} · "
+        f"rejected submissions {st.get('rejected_submissions', 0)}{resumed} · run `{r.run_id}`",
     ]
     return "\n".join(out) + "\n"

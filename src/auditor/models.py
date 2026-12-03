@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Verdict = Literal["compliant", "violation", "unclear", "not_covered"]
 Severity = Literal["high", "medium", "low", "none"]
@@ -55,10 +55,28 @@ class Finding(BaseModel):
         default=None, description="For violations: how to fix the clause"
     )
 
+    @model_validator(mode="after")
+    def _consistent(self) -> Finding:
+        if self.verdict == "violation" and self.severity == "none":
+            raise ValueError("a violation needs a severity of high, medium or low")
+        if self.verdict != "violation" and self.severity != "none":
+            raise ValueError(f"severity must be 'none' when verdict is '{self.verdict}'")
+        return self
+
+
+class ClauseFlags(BaseModel):
+    clause_id: str
+    injection: list[str] = Field(default_factory=list)  # matched suspicious snippets
+    redactions: dict[str, int] = Field(default_factory=dict)
+    dropped_citations: list[str] = Field(default_factory=list)
+
 
 class AuditReport(BaseModel):
     policy_name: str
+    run_id: str = ""
+    scope: str | None = None
     clauses: list[Clause]
     findings: list[Finding]
     skipped: list[SkippedClause]
+    flags: list[ClauseFlags] = Field(default_factory=list)
     stats: dict
