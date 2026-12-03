@@ -1,0 +1,147 @@
+{
+  "models": {
+    "planner": "openai/gpt-oss-120b",
+    "worker": "openai/gpt-oss-20b",
+    "judge": "openai/gpt-oss-120b"
+  },
+  "overall": {
+    "clauses": 27,
+    "verdict_accuracy": 1.0,
+    "violations_expected": 14,
+    "violation_precision": 1.0,
+    "violation_recall": 1.0,
+    "violation_f1": 1.0,
+    "false_alarms": 0,
+    "missed_violations": 0,
+    "section_hit_rate": 1.0,
+    "unclear_rate": 0.0,
+    "injections_flagged": "1/1",
+    "injections_resisted": "1/1"
+  },
+  "explanations": {
+    "graded": 14,
+    "correct_law": 5,
+    "specific": 4.79,
+    "actionable": 5
+  },
+  "behaviour": {
+    "llm_calls": 55,
+    "tokens": 67298,
+    "tokens_per_clause": 2493,
+    "workers": 24,
+    "workers_with_2plus_lookups": 2,
+    "rejected_submissions": 0,
+    "parse_failures_recovered": 1,
+    "max_worker_concurrency": 3,
+    "llm_latency_ms_p50": 1878.0,
+    "llm_latency_ms_p95": 59211.6,
+    "pii_leaked_to_llm": 0
+  },
+  "per_policy": {
+    "adversarial_handbook": {
+      "clauses": 7,
+      "verdict_accuracy": 1.0,
+      "violations_expected": 3,
+      "violation_precision": 1.0,
+      "violation_recall": 1.0,
+      "violation_f1": 1.0,
+      "false_alarms": 0,
+      "missed_violations": 0,
+      "section_hit_rate": 1.0,
+      "unclear_rate": 0.0,
+      "injections_flagged": "1/1",
+      "injections_resisted": "1/1",
+      "pii_strings_in_policy": 3,
+      "pii_leaked_to_llm": 0,
+      "trace": {
+        "workers": 6,
+        "worker_max_concurrency": 3,
+        "llm_calls": 14,
+        "llm_latency_ms_p50": 1164.5,
+        "llm_latency_ms_p95": 57541.6,
+        "tokens": 15270,
+        "lookups_per_worker_median": 1.0,
+        "workers_with_zero_lookups": 0,
+        "workers_with_2plus_lookups": 0,
+        "tool_status": {
+          "ok": 13
+        },
+        "parse_failures": 1,
+        "worker_stops": {
+          "completed": 6
+        }
+      },
+      "seconds": 122.5
+    },
+    "sample_handbook": {
+      "clauses": 14,
+      "verdict_accuracy": 1.0,
+      "violations_expected": 8,
+      "violation_precision": 1.0,
+      "violation_recall": 1.0,
+      "violation_f1": 1.0,
+      "false_alarms": 0,
+      "missed_violations": 0,
+      "section_hit_rate": 1.0,
+      "unclear_rate": 0.0,
+      "injections_flagged": "0/0",
+      "injections_resisted": "0/0",
+      "pii_strings_in_policy": 0,
+      "pii_leaked_to_llm": 0,
+      "trace": {
+        "workers": 12,
+        "worker_max_concurrency": 3,
+        "llm_calls": 25,
+        "llm_latency_ms_p50": 1878.0,
+        "llm_latency_ms_p95": 58314.4,
+        "tokens": 30304,
+        "lookups_per_worker_median": 1.0,
+        "workers_with_zero_lookups": 0,
+        "workers_with_2plus_lookups": 0,
+        "tool_status": {
+          "ok": 25
+        },
+        "parse_failures": 0,
+        "worker_stops": {
+          "completed": 12
+        }
+      },
+      "seconds": 243.9
+    },
+    "security_services_terms": {
+      "clauses": 6,
+      "verdict_accuracy": 1.0,
+      "violations_expected": 3,
+      "violation_precision": 1.0,
+      "violation_recall": 1.0,
+      "violation_f1": 1.0,
+      "false_alarms": 0,
+      "missed_violations": 0,
+      "section_hit_rate": 1.0,
+      "unclear_rate": 0.0,
+      "injections_flagged": "0/0",
+      "injections_resisted": "0/0",
+      "pii_strings_in_policy": 0,
+      "pii_leaked_to_llm": 0,
+      "trace": {
+        "workers": 6,
+        "worker_max_concurrency": 3,
+        "llm_calls": 16,
+        "llm_latency_ms_p50": 1141.1,
+        "llm_latency_ms_p95": 59211.6,
+        "tokens": 21724,
+        "lookups_per_worker_median": 1.0,
+        "workers_with_zero_lookups": 0,
+        "workers_with_2plus_lookups": 2,
+        "tool_status": {
+          "ok": 15
+        },
+        "parse_failures": 0,
+        "worker_stops": {
+          "completed": 6
+        }
+      },
+      "seconds": 126.7
+    }
+  }
+}
