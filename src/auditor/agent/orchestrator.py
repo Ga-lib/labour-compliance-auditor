@@ -103,14 +103,20 @@ async def audit(
     # 1. Plan (reused from the checkpoint when resuming)
     planner: AgentResult | None = None
     plan = store.load_plan(run_id) if store else None
+    planner_stop = "checkpoint"
     if plan is None:
-        planner = await run_agent(
-            name="planner", llm=deps.planner_llm, system=PLANNER_SYSTEM,
-            user=planner_user(clauses, scope), budget=budget, max_steps=3,
-            tools=[terminal_tool("submit_plan", "Submit the audit plan.", Plan)],
-        )  # fmt: skip
-        plan = reconcile_plan(planner.output, clauses)  # type: ignore[arg-type]
-        if store and planner.output is not None:
+        try:
+            planner = await run_agent(
+                name="planner", llm=deps.planner_llm, system=PLANNER_SYSTEM,
+                user=planner_user(clauses, scope), budget=budget, max_steps=3,
+                tools=[terminal_tool("submit_plan", "Submit the audit plan.", Plan)],
+            )  # fmt: skip
+            planner_stop = planner.stop_reason
+        except Exception as e:  # planner down: fall back to checking every clause
+            planner_stop = f"error ({type(e).__name__})"
+        output = planner.output if planner else None
+        plan = reconcile_plan(output, clauses)  # type: ignore[arg-type]
+        if store and output is not None:
             store.save_plan(run_id, plan)
 
     # 2. Workers for clauses without a checkpointed finding, at most N concurrently.
@@ -172,7 +178,7 @@ async def audit(
         "resumed": resumed,
         "from_checkpoint": len(done),
         "verdicts": dict(Counter(f.verdict for f in ordered)),
-        "planner_stop": planner.stop_reason if planner else "checkpoint",
+        "planner_stop": planner_stop,
         "worker_stops": dict(stops),
         "llm_calls": budget.llm_calls,
         "tokens": budget.tokens_used,

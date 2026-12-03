@@ -176,3 +176,29 @@ async def test_pii_never_reaches_the_llm_and_injection_is_reported():
     assert r.stats["injection_flags"] == 1 and r.stats["redactions"] == {"NAME": 1, "PHONE": 1}
     md = render_markdown(r)
     assert "possible prompt injection" in md and "redacted before analysis" in md
+
+
+# ---------------------------------------------------------------- model output failures
+class _FakeGroqError(Exception):
+    def __init__(self, code):
+        self.body = {"error": {"code": code, "failed_generation": "We need to produce plan."}}
+
+
+def test_unparseable_tool_call_becomes_a_plain_text_turn():
+    from auditor.llm import recover_tool_parse_error
+
+    r = recover_tool_parse_error(_FakeGroqError("output_parse_failed"))
+    assert r is not None and not r.tool_calls and "produce plan" in r.content
+    assert recover_tool_parse_error(_FakeGroqError("rate_limit_exceeded")) is None
+    assert recover_tool_parse_error(ValueError("x")) is None
+
+
+async def test_planner_crash_falls_back_to_checking_every_clause():
+    class Down(ScriptedLLM):
+        async def chat(self, messages, tools=None):
+            raise ConnectionError("planner model unavailable")
+
+    steps = _worker_ok("C01", "overtime", "108") + _worker_ok("C02", "sick leave", "116")
+    r = await audit(POLICY, Deps(Down([]), ScriptedLLM(steps), FakeLaw(), _settings()))
+    assert r.stats["planner_stop"] == "error (ConnectionError)"
+    assert [f.verdict for f in r.findings] == ["violation", "violation"]

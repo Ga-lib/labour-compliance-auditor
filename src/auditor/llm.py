@@ -86,6 +86,24 @@ class AsyncTokenLimiter:
         entry[1] = actual
 
 
+# Groq returns HTTP 400 when the model produces text it cannot turn into a tool call
+# (gpt-oss sometimes writes "We need to produce plan." instead of calling the tool).
+# That is a model mistake, not a broken request: hand it back to the agent loop as a
+# plain-text turn, and the loop will remind the model to call the tool properly.
+RECOVERABLE_CODES = {"output_parse_failed", "tool_use_failed"}
+
+
+def recover_tool_parse_error(err: Exception) -> LLMResponse | None:
+    body = getattr(err, "body", None)
+    if not isinstance(body, dict):
+        return None
+    info = body.get("error", body)
+    if not isinstance(info, dict) or info.get("code") not in RECOVERABLE_CODES:
+        return None
+    text = str(info.get("failed_generation") or "")[:500]
+    return LLMResponse(content=f"[output could not be parsed as a tool call] {text}")
+
+
 class GroqChat:
     def __init__(self, api_key: str, model: str, reasoning_effort: str = "low", tpm: int = 7500):
         from groq import AsyncGroq
@@ -99,9 +117,15 @@ class GroqChat:
         estimate = len(json.dumps(messages)) // 4 + 800
         reservation = await self.limiter.acquire(estimate)
         kwargs = {"tools": tools, "tool_choice": "auto"} if tools else {}
-        r = await self.client.chat.completions.create(
-            model=self.model, messages=messages, temperature=0, **kwargs, **self.extra
-        )
+        try:
+            r = await self.client.chat.completions.create(
+                model=self.model, messages=messages, temperature=0, **kwargs, **self.extra
+            )
+        except Exception as e:
+            if (recovered := recover_tool_parse_error(e)) is None:
+                raise
+            self.limiter.settle(reservation, estimate)  # usage unknown: keep the estimate
+            return recovered
         m = r.choices[0].message
         resp = LLMResponse(
             content=m.content,

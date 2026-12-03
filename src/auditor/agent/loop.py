@@ -118,7 +118,8 @@ async def run_agent(
         messages.append(resp.as_message())
 
         if not resp.tool_calls:
-            reminder = f"Do not answer in plain text. Finish by calling the `{terminal}` tool."
+            reminder = (f"Do not answer in plain text. Call a tool with valid JSON arguments, "
+                        f"and finish by calling `{terminal}`.")  # fmt: skip
             messages.append({"role": "user", "content": reminder})
             continue
 
