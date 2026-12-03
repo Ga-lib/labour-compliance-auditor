@@ -1,10 +1,9 @@
 name: Agent smoke test
 
-# Full audit of the sample handbook with real models: plan -> parallel workers -> report.
+# Full audit of the sample handbooks with real models: plan -> parallel workers -> report.
+# Manual only: live runs spend the Groq free-tier daily quota, and the evaluation
+# workflow already exercises the full pipeline on every change to eval/.
 on:
-  push:
-    branches: [main]
-    paths: ["src/**", "uv.lock", ".github/workflows/agent-smoke.yml"]
   workflow_dispatch:
 
 concurrency:

@@ -1,0 +1,12 @@
+{
+  "policy": "security_services_terms.md",
+  "note": "Industrial establishment scope. Expected verdicts written from the Act text (as amended up to 2018).",
+  "labels": {
+    "C01": {"verdict": "compliant", "sections": ["117"], "why": "1 day per 18 days of work after one year of continuous service"},
+    "C02": {"verdict": "violation", "sections": ["100", "108"], "why": "ordinary day is 8 hours (max 10 with overtime); overtime must be paid at twice the ordinary rate"},
+    "C03": {"verdict": "compliant", "sections": ["123"], "why": "final dues within 30 working days of termination"},
+    "C04": {"verdict": "compliant", "sections": ["89"], "why": "one first-aid box per 150 workers, in the charge of a trained person"},
+    "C05": {"verdict": "violation", "sections": ["19"], "why": "death after 2+ years of service: 30 days' wages per year (45 if at work) or gratuity, in addition to other benefits"},
+    "C06": {"verdict": "violation", "sections": ["28"], "why": "retirement age is 60"}
+  }
+}

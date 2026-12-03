@@ -105,12 +105,21 @@ def recover_tool_parse_error(err: Exception) -> LLMResponse | None:
 
 
 class GroqChat:
-    def __init__(self, api_key: str, model: str, reasoning_effort: str = "low", tpm: int = 7500):
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        reasoning_effort: str = "low",
+        tpm: int = 7500,
+        json_mode: bool = False,
+    ):
         from groq import AsyncGroq
 
         self.client = AsyncGroq(api_key=api_key, max_retries=6)
         self.model = model
-        self.extra = {"reasoning_effort": reasoning_effort} if "gpt-oss" in model else {}
+        self.extra: dict = {"reasoning_effort": reasoning_effort} if "gpt-oss" in model else {}
+        if json_mode:
+            self.extra["response_format"] = {"type": "json_object"}
         self.limiter = AsyncTokenLimiter(tpm)
 
     async def chat(self, messages: list[dict], tools: list[dict] | None = None) -> LLMResponse:

@@ -1,0 +1,63 @@
+name: Agent evaluation
+
+# Audits every labelled policy, scores verdicts, checks PII and injections, analyses the
+# traces and judges explanations. Runs on changes to eval/ or manually (uses Groq quota).
+on:
+  push:
+    branches: [main]
+    paths: ["eval/**", ".github/workflows/eval.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: agent-eval
+  cancel-in-progress: true
+
+env:
+  # Point Project 1 (installed as a library) at the index built in law/
+  QDRANT_PATH: law/qdrant_storage
+  PROCESSED_DATA_DIR: law/data/processed
+  MODEL_CACHE_DIR: law/.cache/models
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out bd-labour-law-rag (data scripts)
+        uses: actions/checkout@v4
+        with:
+          repository: Ga-lib/bd-labour-law-rag
+          path: law
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - uses: actions/cache@v4
+        with:
+          path: law/.cache/models
+          key: models-bge-small-en-v1.5-ms-marco-MiniLM-L-6-v2
+      - name: Build the Labour Act index
+        working-directory: law
+        env:
+          QDRANT_PATH: qdrant_storage
+          PROCESSED_DATA_DIR: data/processed
+          MODEL_CACHE_DIR: .cache/models
+        run: |
+          ../.venv/bin/python scripts/download_data.py
+          ../.venv/bin/python -m rag.ingest
+          ../.venv/bin/python -m rag.index --strategy structure
+      - name: Evaluate
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: uv run python eval/run_eval.py
+      - name: Publish summary
+        if: always()
+        run: |
+          cat eval/results/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+          echo "RESULTS_TGZ_BEGIN"; tar czf - eval/results | base64 -w0; echo; echo "RESULTS_TGZ_END"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: eval/results/

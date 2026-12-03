@@ -12,6 +12,7 @@ from auditor.llm import GroqChat
 from auditor.report import render_markdown
 from auditor.state.store import RunStore
 from auditor.tools.law import RagLawSearch
+from auditor.tracing.otel import setup_tracing
 
 
 def main() -> None:
@@ -26,6 +27,8 @@ def main() -> None:
 
     s = get_settings()
     key = s.require_groq_key()
+    trace_file = s.runs_dir / "traces" / f"{args.policy.stem}.jsonl"
+    provider = setup_tracing(trace_file, s.otlp_endpoint)
     deps = Deps(
         planner_llm=GroqChat(key, s.planner_model, s.reasoning_effort, s.groq_tpm_limit),
         worker_llm=GroqChat(key, s.worker_model, s.reasoning_effort, s.groq_tpm_limit),
@@ -35,6 +38,7 @@ def main() -> None:
     )
     text = args.policy.read_text(encoding="utf-8")
     report = asyncio.run(audit(text, deps, args.policy.stem, fresh=args.fresh))
+    provider.shutdown()  # flush spans
     md = render_markdown(report)
     if args.out:
         args.out.write_text(md, encoding="utf-8")

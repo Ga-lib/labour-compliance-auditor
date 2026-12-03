@@ -29,6 +29,7 @@ from pydantic import BaseModel, ValidationError
 
 from auditor.llm import ChatLLM, LLMResponse, ToolCall
 from auditor.tools.base import Tool
+from auditor.tracing.otel import KIND, clip, tracer
 
 MAX_TOOL_OUTPUT_CHARS = 4000
 
@@ -68,6 +69,21 @@ class AgentResult:
 async def _execute(
     call: ToolCall, tools: dict[str, Tool], messages: list[dict]
 ) -> tuple[str, BaseModel | None]:
+    """Run one tool call inside a TOOL span; the span records how the call ended."""
+    attrs = {KIND: "TOOL", "tool.name": call.name, "input.value": clip(call.arguments)}
+    with tracer().start_as_current_span(f"tool {call.name}", attributes=attrs) as span:
+        text, output = await _execute_inner(call, tools, messages)
+        status = ("ok" if not text.startswith(("Error", "Rejected")) else
+                  "rejected" if text.startswith("Rejected") else
+                  "invalid_args" if "invalid arguments" in text else "error")  # fmt: skip
+        span.set_attribute("tool.status", status)
+        span.set_attribute("output.value", clip(text, 4000))
+        return text, output
+
+
+async def _execute_inner(
+    call: ToolCall, tools: dict[str, Tool], messages: list[dict]
+) -> tuple[str, BaseModel | None]:
     """Run one tool call. Returns (text for the model, validated output if terminal)."""
     tool = tools.get(call.name)
     if tool is None:
@@ -99,6 +115,42 @@ async def run_agent(
     budget: Budget,
     max_steps: int,
 ) -> AgentResult:
+    attrs = {KIND: "AGENT", "agent.name": name, "input.value": clip(user, 4000)}
+    with tracer().start_as_current_span(f"agent {name}", attributes=attrs) as span:
+        r = await _run_agent(name=name, llm=llm, system=system, user=user, tools=tools,
+                             budget=budget, max_steps=max_steps)  # fmt: skip
+        span.set_attribute("agent.stop_reason", r.stop_reason)
+        span.set_attribute("agent.steps", r.steps)
+        span.set_attribute("agent.tokens", r.tokens)
+        if r.output is not None:
+            span.set_attribute("output.value", clip(r.output.model_dump_json(), 4000))
+        return r
+
+
+async def _llm_call(llm: ChatLLM, messages: list[dict], schemas: list[dict]) -> LLMResponse:
+    attrs = {KIND: "LLM", "llm.model_name": llm.model, "input.value": clip(messages)}
+    with tracer().start_as_current_span("llm", attributes=attrs) as span:
+        resp = await llm.chat(messages, schemas)
+        span.set_attribute("llm.token_count.prompt", resp.prompt_tokens)
+        span.set_attribute("llm.token_count.completion", resp.completion_tokens)
+        span.set_attribute("llm.token_count.total", resp.total_tokens)
+        span.set_attribute("llm.tool_calls", [c.name for c in resp.tool_calls])
+        span.set_attribute("output.value", clip(resp.content or "", 4000))
+        if resp.content and resp.content.startswith("[output could not be parsed"):
+            span.set_attribute("llm.parse_failure", True)
+        return resp
+
+
+async def _run_agent(
+    *,
+    name: str,
+    llm: ChatLLM,
+    system: str,
+    user: str,
+    tools: list[Tool],
+    budget: Budget,
+    max_steps: int,
+) -> AgentResult:
     by_name = {t.name: t for t in tools}
     terminal = next(t.name for t in tools if t.terminal)
     schemas = [t.schema() for t in tools]
@@ -112,7 +164,7 @@ async def run_agent(
     for step in range(1, max_steps + 1):
         if reason := budget.exhausted():
             return result(None, reason, step - 1)
-        resp = await llm.chat(messages, schemas)
+        resp = await _llm_call(llm, messages, schemas)
         budget.charge(resp)
         tokens += resp.total_tokens
         messages.append(resp.as_message())

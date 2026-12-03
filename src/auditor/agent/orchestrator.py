@@ -36,6 +36,7 @@ from auditor.policy import policy_scope, split_clauses
 from auditor.state.store import RunStore, make_run_id
 from auditor.tools.base import terminal_tool
 from auditor.tools.law import LawSearch, make_law_tools
+from auditor.tracing.otel import KIND, tracer
 
 
 @dataclass
@@ -80,6 +81,17 @@ def _unclear(cid: str, why: str) -> Finding:
 async def audit(
     policy_text: str, deps: Deps, policy_name: str = "policy", fresh: bool = False
 ) -> AuditReport:
+    attrs = {KIND: "CHAIN", "audit.policy": policy_name}
+    with tracer().start_as_current_span("audit", attributes=attrs) as span:
+        report = await _audit(policy_text, deps, policy_name, fresh)
+        span.set_attribute("audit.run_id", report.run_id)
+        for k in ("clauses", "checked", "llm_calls", "tokens", "injection_flags"):
+            span.set_attribute(f"audit.{k}", report.stats[k])
+        span.set_attribute("audit.violations", report.stats["verdicts"].get("violation", 0))
+        return report
+
+
+async def _audit(policy_text: str, deps: Deps, policy_name: str, fresh: bool) -> AuditReport:
     s, store = deps.settings, deps.store
     started = time.monotonic()
     budget = Budget(s.max_total_tokens, s.max_run_seconds)

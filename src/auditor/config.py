@@ -31,6 +31,8 @@ class Settings(BaseSettings):
 
     # State and observability
     runs_dir: Path = Path("runs")  # SQLite checkpoints + trace files per run
+    # Optional OTLP endpoint, e.g. http://localhost:6006/v1/traces for Arize Phoenix
+    otlp_endpoint: str | None = None
 
     def require_groq_key(self) -> str:
         """Return the API key or fail clearly (only called when an LLM is used)."""
