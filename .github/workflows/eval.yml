@@ -1,11 +1,12 @@
 name: Agent evaluation
 
 # Audits every labelled policy, scores verdicts, checks PII and injections, analyses the
-# traces and judges explanations. Runs on changes to eval/ or manually (uses Groq quota).
+# traces and judges explanations. Uses about 70K free-tier tokens per run, so it runs only
+# when the labelled policies change, or manually from the Actions tab.
 on:
   push:
     branches: [main]
-    paths: ["eval/**", ".github/workflows/eval.yml"]
+    paths: ["eval/policies/**"]
   workflow_dispatch:
 
 concurrency:
