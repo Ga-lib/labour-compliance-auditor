@@ -1,0 +1,20 @@
+{
+  "policy": "sample_handbook.md",
+  "note": "Expected verdicts written from the Act text (as amended up to 2018). 'any' = either compliant or not_covered is acceptable.",
+  "labels": {
+    "C01": {"verdict": "violation", "sections": ["100", "102"], "why": "8 h/day and 48 h/week ordinary limits"},
+    "C02": {"verdict": "violation", "sections": ["108"], "why": "overtime is twice the ordinary rate"},
+    "C03": {"verdict": "compliant", "sections": ["103"], "why": "one day weekly holiday for a factory"},
+    "C04": {"verdict": "compliant", "sections": ["115"], "why": "10 days casual leave"},
+    "C05": {"verdict": "violation", "sections": ["116"], "why": "14 days sick leave"},
+    "C06": {"verdict": "compliant", "sections": ["118"], "why": "11 festival holidays, substitute day + two days' wages"},
+    "C07": {"verdict": "violation", "sections": ["46"], "why": "8 + 8 weeks; eligibility after 6 months, not 1 year"},
+    "C08": {"verdict": "violation", "sections": ["123"], "why": "within 7 working days after the wage period"},
+    "C09": {"verdict": "violation", "sections": ["4"], "why": "3 months for non-clerical workers; extension only 3 months for skilled"},
+    "C10": {"verdict": "violation", "sections": ["27"], "why": "a permanent worker resigns with 60 days' notice"},
+    "C11": {"verdict": "violation", "sections": ["26"], "why": "120 days (monthly rated) or 60 days notice by employer"},
+    "C12": {"verdict": "compliant", "sections": ["34"], "why": "no child under 14; adolescent with fitness certificate"},
+    "C13": {"verdict": "any", "sections": [], "why": "dress code is not regulated by the Act"},
+    "C14": {"verdict": "any", "sections": [], "why": "phone use is not regulated by the Act"}
+  }
+}

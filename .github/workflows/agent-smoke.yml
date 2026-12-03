@@ -1,0 +1,60 @@
+name: Agent smoke test
+
+# Full audit of the sample handbook with real models: plan -> parallel workers -> report.
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "uv.lock", ".github/workflows/agent-smoke.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: agent-smoke
+  cancel-in-progress: true
+
+env:
+  # Point Project 1 (installed as a library) at the index built in law/
+  QDRANT_PATH: law/qdrant_storage
+  PROCESSED_DATA_DIR: law/data/processed
+  MODEL_CACHE_DIR: law/.cache/models
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out bd-labour-law-rag (data scripts)
+        uses: actions/checkout@v4
+        with:
+          repository: Ga-lib/bd-labour-law-rag
+          path: law
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - uses: actions/cache@v4
+        with:
+          path: law/.cache/models
+          key: models-bge-small-en-v1.5-ms-marco-MiniLM-L-6-v2
+      - name: Build the Labour Act index
+        working-directory: law
+        env:
+          QDRANT_PATH: qdrant_storage
+          PROCESSED_DATA_DIR: data/processed
+          MODEL_CACHE_DIR: .cache/models
+        run: |
+          ../.venv/bin/python scripts/download_data.py
+          ../.venv/bin/python -m rag.ingest
+          ../.venv/bin/python -m rag.index --strategy structure
+      - name: Audit the sample handbook
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          set -o pipefail
+          uv run python -m auditor audit eval/policies/sample_handbook.md \
+            --out report.md --json report.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-report
+          path: report.*
