@@ -230,3 +230,15 @@ async def test_planner_crash_falls_back_to_checking_every_clause():
     r = await audit(POLICY, Deps(Down([]), ScriptedLLM(steps), FakeLaw(), _settings()))
     assert r.stats["planner_stop"] == "error (ConnectionError)"
     assert [f.verdict for f in r.findings] == ["violation", "violation"]
+
+
+async def test_full_read_rule_can_be_switched_off():
+    steps = [call("search_act", {"query": "overtime"}),
+             call("submit_finding", finding("C01", secs=["108"])),
+             call("search_act", {"query": "sick leave"}),
+             call("submit_finding", finding("C02", secs=["116"]))]  # fmt: skip
+    s = Settings(_env_file=None, max_parallel_workers=1, require_full_read=False)
+    r = await audit(POLICY, Deps(ScriptedLLM([call("submit_plan", PLAN)]), ScriptedLLM(steps),
+                                 FakeLaw(), s))  # fmt: skip
+    assert [f.verdict for f in r.findings] == ["violation", "violation"]
+    assert r.stats["rejected_submissions"] == 0

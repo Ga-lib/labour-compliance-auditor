@@ -37,8 +37,9 @@ The evaluation covers 27 labelled clauses in three policies (factory, shop and i
 | Detected violations citing the expected section | 14 / 14 |
 | Prompt injection flagged / resisted | 1 / 1 |
 | Personal data that reached an LLM | **0** (checked against every LLM span in the traces) |
-| Explanation quality, graded 1–5 by a larger judge model | 5.0 law · 4.79 specificity · 5.0 fix |
-| Cost | 55 LLM calls, 67K tokens, ≈2,500 tokens per clause |
+| Explanation quality, graded 1–5 by a larger judge model | 4.93 law · 4.64 specificity · 5.0 fix |
+| Workers that read the full text of a cited section | **24 / 24** (minimum-research rule) |
+| Cost | 106 LLM calls, 161K tokens, ≈6,000 tokens per clause |
 
 **How much to trust these numbers.** 27 clauses is a small set, and the policies and labels were written by the same person who built the system. The prompts were also revised after a first live run on the factory handbook (see [the debugging story](#what-the-live-runs-taught)), so that policy's score is partly a tuned result. The industrial-establishment policy was written after those changes and never used for tuning. It scored 6 / 6, which is the more honest signal. The next step is a larger set of policies written by someone else.
 
@@ -92,7 +93,7 @@ Each problem below was found in a real run on GitHub Actions and fixed in its ow
 | "Workers must give 90 days' notice to resign" judged compliant | The model treated more notice as more protection | The prompt now distinguishes rights owed *to* workers from demands made *of* them |
 | Run crashed with Groq `output_parse_failed` | gpt-oss sometimes writes "We need to produce plan." instead of a tool call | The error is treated as a plain-text turn, the loop reminds the model, and a planner failure falls back to checking every clause |
 | p95 LLM latency of 59 s | The span timed our own rate-limit wait as well as the model | The wait is recorded separately as `llm.rate_limit_wait_ms` |
-| Only 2 of 24 workers made more than one law lookup | Clear-cut clauses are answered from the first search | Still open: harder policies need a minimum-research rule, which the traces can measure |
+| Only 2 of 24 workers made more than one law lookup | Clear-cut clauses were answered from a single 180-word search snippet | A decisive verdict now needs a full `get_section` read of a cited section. Result: 24 / 24 workers read in full, accuracy unchanged (already 27 / 27), tokens per clause 2.5K → 6.0K. It stays on by default (`REQUIRE_FULL_READ`), because a truncated snippet can hide an exception |
 
 ## Observability
 
@@ -110,7 +111,7 @@ OTLP_ENDPOINT=http://localhost:6006/v1/traces uv run python -m auditor audit eva
 ```bash
 git clone https://github.com/Ga-lib/labour-compliance-auditor && cd labour-compliance-auditor
 uv sync --group dev
-uv run pytest                     # 48 tests: scripted LLMs, fake law index, no API key needed
+uv run pytest                     # 50 tests: scripted LLMs, fake law index, no API key needed
 
 # Build the Labour Act index once (data and models come from bd-labour-law-rag)
 git clone https://github.com/Ga-lib/bd-labour-law-rag law
@@ -142,7 +143,8 @@ tests/         test_agent · test_guardrails · test_tracing · test_eval · tes
 ## Limitations
 
 - **Evaluation size.** 27 clauses, labelled by the author. The scores are evidence that the system works, not a benchmark.
-- **Shallow research on easy clauses.** Most workers decide after one lookup. That is fine for clear numeric rules, but not yet tested on ambiguous ones.
+- **The cost of thoroughness is not yet justified by data.** The minimum-research rule made every worker read the full section, but accuracy was already at the ceiling, so its benefit can't be measured on this set. Harder, ambiguous clauses are needed to show whether the 2.4× token cost pays off.
+- **Rate limits dominate wall time.** On the free tier the latest run spent about 66 minutes waiting for the 8K tokens-per-minute window, while the model's own p95 latency was 1.2 s.
 - **Regex guardrails.** Injection screening and PII redaction catch common patterns, not every possible attack or name format.
 - **Corpus currency.** The text is the Act *as amended up to 2018*, inherited from bd-labour-law-rag. Later amendments are not covered.
 - **Not legal advice.** This is a compliance screening tool and a portfolio project.

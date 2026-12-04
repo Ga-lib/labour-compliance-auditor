@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     max_total_tokens: int = Field(default=150_000, ge=1_000)
     max_run_seconds: int = Field(default=1800, ge=10)
 
+    # Minimum research: decisive verdicts need a full get_section read of a cited section.
+    # Measured cost: ~2.4x tokens per clause (5.9K vs 2.5K) with no accuracy change on the
+    # current evaluation set; kept on because a truncated snippet can hide an exception.
+    require_full_read: bool = True
+
     # State and observability
     runs_dir: Path = Path("runs")  # SQLite checkpoints + trace files per run
     # Optional OTLP endpoint, e.g. http://localhost:6006/v1/traces for Arize Phoenix

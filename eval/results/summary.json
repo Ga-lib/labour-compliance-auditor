@@ -20,21 +20,23 @@
   },
   "explanations": {
     "graded": 14,
-    "correct_law": 5,
-    "specific": 4.79,
+    "correct_law": 4.93,
+    "specific": 4.64,
     "actionable": 5
   },
   "behaviour": {
-    "llm_calls": 55,
-    "tokens": 67298,
-    "tokens_per_clause": 2493,
+    "llm_calls": 106,
+    "tokens": 161079,
+    "tokens_per_clause": 5966,
     "workers": 24,
-    "workers_with_2plus_lookups": 2,
-    "rejected_submissions": 0,
+    "workers_with_2plus_lookups": 24,
+    "rejected_submissions": 22,
     "parse_failures_recovered": 1,
     "max_worker_concurrency": 3,
-    "llm_latency_ms_p50": 1878.0,
-    "llm_latency_ms_p95": 59211.6,
+    "llm_latency_ms_p50": 58520.9,
+    "llm_latency_ms_p95": 60359.8,
+    "model_latency_ms_p95": 1232.7,
+    "rate_limit_wait_s_total": 3944.7,
     "pii_leaked_to_llm": 0
   },
   "per_policy": {
@@ -56,22 +58,26 @@
       "trace": {
         "workers": 6,
         "worker_max_concurrency": 3,
-        "llm_calls": 14,
-        "llm_latency_ms_p50": 1164.5,
-        "llm_latency_ms_p95": 57541.6,
-        "tokens": 15270,
-        "lookups_per_worker_median": 1.0,
+        "llm_calls": 26,
+        "llm_latency_ms_p50": 58142.9,
+        "llm_latency_ms_p95": 59600.9,
+        "model_latency_ms_p50": 338.6,
+        "model_latency_ms_p95": 532.7,
+        "rate_limit_wait_s_total": 823.8,
+        "tokens": 36807,
+        "lookups_per_worker_median": 2.0,
         "workers_with_zero_lookups": 0,
-        "workers_with_2plus_lookups": 0,
+        "workers_with_2plus_lookups": 6,
         "tool_status": {
-          "ok": 13
+          "ok": 20,
+          "rejected": 6
         },
-        "parse_failures": 1,
+        "parse_failures": 0,
         "worker_stops": {
           "completed": 6
         }
       },
-      "seconds": 122.5
+      "seconds": 303.8
     },
     "sample_handbook": {
       "clauses": 14,
@@ -91,22 +97,26 @@
       "trace": {
         "workers": 12,
         "worker_max_concurrency": 3,
-        "llm_calls": 25,
-        "llm_latency_ms_p50": 1878.0,
-        "llm_latency_ms_p95": 58314.4,
-        "tokens": 30304,
-        "lookups_per_worker_median": 1.0,
+        "llm_calls": 53,
+        "llm_latency_ms_p50": 58520.9,
+        "llm_latency_ms_p95": 60243.4,
+        "model_latency_ms_p50": 323.3,
+        "model_latency_ms_p95": 1187.0,
+        "rate_limit_wait_s_total": 2236.6,
+        "tokens": 83451,
+        "lookups_per_worker_median": 2.0,
         "workers_with_zero_lookups": 0,
-        "workers_with_2plus_lookups": 0,
+        "workers_with_2plus_lookups": 12,
         "tool_status": {
-          "ok": 25
+          "ok": 40,
+          "rejected": 11
         },
         "parse_failures": 0,
         "worker_stops": {
           "completed": 12
         }
       },
-      "seconds": 243.9
+      "seconds": 784.5
     },
     "security_services_terms": {
       "clauses": 6,
@@ -126,22 +136,26 @@
       "trace": {
         "workers": 6,
         "worker_max_concurrency": 3,
-        "llm_calls": 16,
-        "llm_latency_ms_p50": 1141.1,
-        "llm_latency_ms_p95": 59211.6,
-        "tokens": 21724,
-        "lookups_per_worker_median": 1.0,
+        "llm_calls": 27,
+        "llm_latency_ms_p50": 57605.4,
+        "llm_latency_ms_p95": 60359.8,
+        "model_latency_ms_p50": 337.3,
+        "model_latency_ms_p95": 1232.7,
+        "rate_limit_wait_s_total": 884.3,
+        "tokens": 40821,
+        "lookups_per_worker_median": 2.0,
         "workers_with_zero_lookups": 0,
-        "workers_with_2plus_lookups": 2,
+        "workers_with_2plus_lookups": 6,
         "tool_status": {
-          "ok": 15
+          "ok": 20,
+          "rejected": 5
         },
-        "parse_failures": 0,
+        "parse_failures": 1,
         "worker_stops": {
           "completed": 6
         }
       },
-      "seconds": 126.7
+      "seconds": 365.9
     }
   }
 }

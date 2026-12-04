@@ -55,7 +55,7 @@ def sections_read_in_full(messages: list[dict]) -> set[str]:
     }
 
 
-def check_finding(f: Finding, messages: list[dict]) -> str | None:
+def check_finding(f: Finding, messages: list[dict], require_full_read: bool = True) -> str | None:
     """Return an error for the model, or None if the finding is acceptable."""
     if f.verdict in ("violation", "compliant") and not f.cited_sections:
         return "A violation or compliant verdict must cite at least one section you read."
@@ -68,7 +68,7 @@ def check_finding(f: Finding, messages: list[dict]) -> str | None:
         )
     # Minimum research: a decisive verdict must rest on the full text of a section, not
     # only on a 180-word search snippet that may cut off an exception or a condition.
-    if f.verdict in ("violation", "compliant"):
+    if require_full_read and f.verdict in ("violation", "compliant"):
         cited = {section_number(c) for c in f.cited_sections} - {None}
         if cited and not cited & sections_read_in_full(messages):
             first = sorted(cited)[0]

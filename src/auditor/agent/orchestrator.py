@@ -21,6 +21,7 @@ Failure handling is part of the design:
 from __future__ import annotations
 
 import asyncio
+import functools
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -135,8 +136,11 @@ async def _audit(policy_text: str, deps: Deps, policy_name: str, fresh: bool) ->
     sem = asyncio.Semaphore(s.max_parallel_workers)
     tools = make_law_tools(deps.law) + [
         terminal_tool(
-            "submit_finding", "Submit the finding for this clause.", Finding, check=check_finding
-        )  # fmt: skip
+            "submit_finding",
+            "Submit the finding for this clause.",
+            Finding,
+            check=functools.partial(check_finding, require_full_read=s.require_full_read),
+        )
     ]
     todo = [t for t in plan.tasks if t.clause_id not in done]
 
