@@ -38,6 +38,23 @@ def sections_seen(messages: list[dict]) -> set[str]:
     return seen
 
 
+def sections_read_in_full(messages: list[dict]) -> set[str]:
+    """Section numbers returned by `get_section` calls (full text, not a search snippet)."""
+    full_read_ids = {
+        c["id"]
+        for m in messages
+        if m.get("role") == "assistant"
+        for c in m.get("tool_calls") or []
+        if c["function"]["name"] == "get_section"
+    }
+    return {
+        s.upper()
+        for m in messages
+        if m.get("role") == "tool" and m.get("tool_call_id") in full_read_ids
+        for s in _TOOL_CITATION.findall(m.get("content", ""))
+    }
+
+
 def check_finding(f: Finding, messages: list[dict]) -> str | None:
     """Return an error for the model, or None if the finding is acceptable."""
     if f.verdict in ("violation", "compliant") and not f.cited_sections:
@@ -49,6 +66,16 @@ def check_finding(f: Finding, messages: list[dict]) -> str | None:
             f"These cited sections were not in your search results: {bad}. Cite only "
             f"sections you retrieved ({sorted(seen) or 'none yet'}); search again if needed."
         )
+    # Minimum research: a decisive verdict must rest on the full text of a section, not
+    # only on a 180-word search snippet that may cut off an exception or a condition.
+    if f.verdict in ("violation", "compliant"):
+        cited = {section_number(c) for c in f.cited_sections} - {None}
+        if cited and not cited & sections_read_in_full(messages):
+            first = sorted(cited)[0]
+            return (
+                f"Before deciding, read the full text of a section you rely on: call "
+                f"get_section with section_id '{first}', then submit again."
+            )
     return None
 
 

@@ -184,7 +184,11 @@ async def test_audit_end_to_end_with_parallel_workers():
         q = "overtime" if "C01" in messages[1]["content"] else "sick leave"
         return call("search_act", {"query": q})
 
-    workers = TrackingLLM([search_step] * 2 + [worker_step] * 2)
+    def read_step(messages):  # read the section in full (minimum-research rule)
+        sec = "108" if "C01" in messages[1]["content"] else "116"
+        return call("get_section", {"section_id": sec})
+
+    workers = TrackingLLM([search_step] * 2 + [read_step] * 2 + [worker_step] * 2)
     deps = Deps(planner, workers, FakeLaw(), settings())
     report = await audit(policy, deps, "test")
 

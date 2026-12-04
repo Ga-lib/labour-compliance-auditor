@@ -54,14 +54,15 @@ class RagLawSearch:
         return [self._hit(self.retriever.by_id[i]) for i in ids]
 
 
-def _fmt(hits: list[LawHit]) -> str:
+def _fmt(hits: list[LawHit], max_words: int | None = MAX_WORDS_PER_HIT) -> str:
+    """Search results are trimmed snippets; get_section passes max_words=None (full text)."""
     if not hits:
         return "No matching sections found."
     out = []
     for h in hits:
         words = h.text.split()
-        body = " ".join(words[:MAX_WORDS_PER_HIT]) + (" [...]" if len(words) > MAX_WORDS_PER_HIT
-                                                      else "")  # fmt: skip
+        cut = max_words is not None and len(words) > max_words
+        body = " ".join(words[:max_words] if cut else words) + (" [...]" if cut else "")
         out.append(f"[{h.citation}] {h.title}\n{body}")
     return "\n\n".join(out)
 
@@ -79,7 +80,7 @@ def make_law_tools(law: LawSearch, k: int = 3) -> list[Tool]:
         return _fmt(await asyncio.to_thread(law.search, a.query, k))
 
     async def section(a: SectionArgs) -> str:
-        return _fmt(await asyncio.to_thread(law.section, a.section_id))
+        return _fmt(await asyncio.to_thread(law.section, a.section_id), max_words=None)
 
     return [
         Tool("search_act", "Search the Bangladesh Labour Act, 2006 (as amended up to 2018). "

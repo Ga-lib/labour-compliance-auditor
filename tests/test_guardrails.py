@@ -64,11 +64,21 @@ def _msgs(*tool_texts):
     return [{"role": "tool", "content": t} for t in tool_texts]
 
 
+def _full_read(sid: str, text: str) -> list[dict]:
+    """An assistant get_section call and its tool result, as the loop records them."""
+    return [
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"gs{sid}", "type": "function",
+             "function": {"name": "get_section", "arguments": f'{{"section_id": "{sid}"}}'}}]},
+        {"role": "tool", "tool_call_id": f"gs{sid}", "content": text},
+    ]  # fmt: skip
+
+
 def test_sections_seen_and_grounding_check():
     msgs = _msgs("[§108] Extra-allowance for overtime\ntext", "[§2(7)-(9)] Definitions\nt")
     assert sections_seen(msgs) == {"108", "2"}
     ok = Finding(**finding("C1", secs=["108"]))
-    assert check_finding(ok, msgs) is None
+    assert check_finding(ok, msgs + _full_read("108", "[§108] Extra-allowance\nfull text")) is None
     bad = Finding(**finding("C1", secs=["108", "116"]))
     assert "116" in check_finding(bad, msgs)
     empty = Finding(**finding("C1", "compliant", secs=[]))
@@ -97,12 +107,28 @@ async def test_ungrounded_submission_is_rejected_then_fixed_in_loop():
     llm = ScriptedLLM([
         call("submit_finding", finding("C1", secs=["108"])),  # cites from memory
         call("search_act", {"query": "overtime"}),
+        call("submit_finding", finding("C1", secs=["108"])),  # only a snippet so far
+        call("get_section", {"section_id": "108"}),
         call("submit_finding", finding("C1", secs=["108"])),
     ])  # fmt: skip
     r = await run_agent(name="w", llm=llm, system="s", user="u", tools=tools,
-                        budget=Budget(10_000, 60), max_steps=5)  # fmt: skip
-    assert "Rejected" in llm.calls[1][-1]["content"]
-    assert r.stop_reason == "completed" and r.steps == 3
+                        budget=Budget(10_000, 60), max_steps=6)  # fmt: skip
+    assert "not in your search results" in llm.calls[1][-1]["content"]
+    assert "get_section" in llm.calls[3][-1]["content"]  # minimum-research rejection
+    assert r.stop_reason == "completed" and r.steps == 5
+
+
+def test_minimum_research_rule():
+    snippet = _msgs("[§116] Sick leave\nfourteen days [...]")
+    f = Finding(**finding("C1", secs=["116"]))
+    assert "get_section with section_id '116'" in check_finding(f, snippet)
+    assert check_finding(f, snippet + _full_read("116", "[§116] Sick leave\nfull")) is None
+    # a full read of a DIFFERENT section does not count for the cited one
+    other = snippet + _full_read("115", "[§115] Casual leave\nfull")
+    assert "get_section" in check_finding(f, other)
+    # undecided verdicts need no full read
+    unclear = Finding(**finding("C1", "unclear", secs=["116"]))
+    assert check_finding(unclear, snippet) is None
 
 
 # ---------------------------------------------------------------- checkpoint / resume
@@ -112,7 +138,9 @@ PLAN = {"tasks": [{"clause_id": "C01", "topic": "overtime", "search_hint": "over
 
 
 def _worker_ok(cid, query, sec):
-    return [call("search_act", {"query": query}), call("submit_finding", finding(cid, secs=[sec]))]
+    """A well-behaved worker: search, read the section in full, then submit."""
+    return [call("search_act", {"query": query}), call("get_section", {"section_id": sec}),
+            call("submit_finding", finding(cid, secs=[sec]))]  # fmt: skip
 
 
 def _settings():
@@ -148,7 +176,7 @@ async def test_failed_worker_is_isolated_and_retried_on_resume(tmp_path):
     assert {f.clause_id: f.verdict for f in r2.findings} == {"C01": "violation",
                                                             "C02": "violation"}  # fmt: skip
     assert r2.stats["resumed"] and r2.stats["from_checkpoint"] == 1
-    assert r2.stats["planner_stop"] == "checkpoint" and len(workers2.calls) == 2
+    assert r2.stats["planner_stop"] == "checkpoint" and len(workers2.calls) == 3
     assert r1.run_id == r2.run_id
 
 
@@ -160,7 +188,7 @@ async def test_fresh_ignores_checkpoint(tmp_path):
     again = ScriptedLLM(list(steps))
     r = await audit(POLICY, Deps(ScriptedLLM([call("submit_plan", PLAN)]), again, FakeLaw(),
                                  _settings(), store), fresh=True)  # fmt: skip
-    assert len(again.calls) == 4 and not r.stats["resumed"]
+    assert len(again.calls) == 6 and not r.stats["resumed"]
 
 
 async def test_pii_never_reaches_the_llm_and_injection_is_reported():

@@ -51,7 +51,8 @@ async def test_rejected_submission_is_visible_in_trace(spans):
     m = trace_metrics(spans())
     assert m["tool_status"]["rejected"] == 1
     assert m["workers"] == 2 and m["worker_stops"] == {"completed": 2}
-    assert m["lookups_per_worker_median"] == 1 and m["workers_with_zero_lookups"] == 0
+    assert m["lookups_per_worker_median"] == 2 and m["workers_with_zero_lookups"] == 0
+    assert m["workers_with_2plus_lookups"] == 2  # search + full read, the new minimum
     assert m["rate_limit_wait_s_total"] == 0 and m["model_latency_ms_p50"] is not None
 
 

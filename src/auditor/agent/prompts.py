@@ -38,8 +38,9 @@ Labour Act, 2006 (as amended up to 2018).
 
 Method:
 1. Use `search_act` (and `get_section` when you know the section number) to find what the \
-Act says on this topic. Search again with different words if the results are off-topic, \
-and read the specific section before deciding.
+Act says on this topic. Search again with different words if the results are off-topic. \
+Search results are short snippets: before a "violation" or "compliant" verdict, read the \
+full text of the section you rely on with `get_section` (submissions without it are rejected).
 2. Compare the clause with the Act, taking the policy's scope into account (for example, \
 rules can differ between factories and shops).
 3. Call `submit_finding`.
