@@ -97,7 +97,7 @@ Each problem below was found in a real run on GitHub Actions and fixed in its ow
 
 ## Observability
 
-Every audit produces one trace: `audit` → `agent planner` / `agent worker:Cxx` → `llm` and `tool …` spans. Attributes follow the [OpenInference](https://github.com/Arize-ai/openinference) conventions, and include token counts, model name, rate-limit wait, tool status (`ok` / `rejected` / `invalid_args` / `error`), stop reasons and redacted inputs and outputs. Traces from the evaluation run are committed in [`eval/results/traces/`](eval/results/traces/). The evaluation's behaviour metrics, including concurrency, lookups per worker and the PII-leak check, are computed from those traces.
+Every audit produces one trace: `audit` → `agent planner` / `agent worker:Cxx` → `llm` and `tool …` spans. Attributes follow the [OpenInference](https://github.com/Arize-ai/openinference) conventions, and include token counts, model name, rate-limit wait, tool status (`ok` / `rejected` / `invalid_args` / `error`), stop reasons and redacted inputs and outputs. The evaluation run writes its traces to `eval/results/traces/`, which is not committed. The evaluation's behaviour metrics, including concurrency, lookups per worker and the PII-leak check, are computed from those traces.
 
 To view a run in [Arize Phoenix](https://github.com/Arize-ai/phoenix) (open source, local):
 
